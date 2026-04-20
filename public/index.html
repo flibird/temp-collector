@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Temperature Collector</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; margin: 10px; background: #f0f0f0; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    h1 { margin: 0; color: #333; font-size: 20px; }
+    .nav { display: flex; gap: 5px; }
+    .nav a { padding: 5px 12px; font-size: 14px; background: #2196F3; color: white; text-decoration: none; border-radius: 3px; }
+    .nav a.active { background: #1565C0; }
+    .current-temp { font-size: 32px; font-weight: bold; color: #2196F3; margin: 10px 0; text-align: center; }
+    .current-temp span { font-size: 16px; color: #666; }
+    .chart-container { width: 85%; margin: 0 auto; background: white; padding: 10px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+    .status { color: #4CAF50; font-size: 12px; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>Remote Temperature Data</h1>
+    <div class="nav">
+      <a href="/" class="active">Real-time</a>
+      <a href="/history.html">History</a>
+      <a href="#" onclick="logout()">Logout</a>
+    </div>
+  </div>
+  <div class="current-temp"><span id="temp">--</span><span> °C</span></div>
+  <div class="status">● Live</div>
+  <div class="chart-container">
+    <canvas id="tempChart"></canvas>
+  </div>
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const token = localStorage.getItem('token');
+    if (!token) {
+      window.location.href = '/login.html';
+    }
+
+    function logout() {
+      localStorage.removeItem('token');
+      window.location.href = '/login.html';
+    }
+
+    const socket = io();
+    const ctx = document.getElementById('tempChart').getContext('2d');
+    const labels = [];
+    const tempData = [];
+    
+    for (let i = 0; i < 60; i++) {
+      labels.push('');
+      tempData.push(null);
+    }
+
+    const chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: 'Temperature (°C)',
+          data: tempData,
+          borderColor: '#2196F3',
+          backgroundColor: 'rgba(33, 150, 243, 0.1)',
+          borderWidth: 2,
+          tension: 0.4,
+          fill: true
+        }]
+      },
+      options: {
+        responsive: true,
+        animation: { duration: 0 },
+        scales: {
+          y: { min: 15, max: 40, title: { display: true, text: 'Temperature (°C)' } },
+          x: { ticks: { maxRotation: 45, autoSkip: true, maxTicksLimit: 10 }, title: { display: true, text: 'Time' } }
+        }
+      }
+    });
+
+    socket.on('init', (msg) => {
+      document.getElementById('temp').textContent = msg.temp;
+    });
+
+    socket.on('temperature', (msg) => {
+      document.getElementById('temp').textContent = msg.temp;
+      labels.push(msg.time);
+      labels.shift();
+      tempData.push(parseFloat(msg.temp));
+      tempData.shift();
+      chart.update();
+    });
+  </script>
+</body>
+</html>

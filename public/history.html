@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Temperature History</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; margin: 10px; background: #f0f0f0; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    h1 { margin: 0; color: #333; font-size: 20px; }
+    .nav { display: flex; gap: 5px; }
+    .nav a { padding: 5px 12px; font-size: 14px; background: #2196F3; color: white; text-decoration: none; border-radius: 3px; }
+    .nav a.active { background: #1565C0; }
+    .controls { background: white; padding: 10px; border-radius: 8px; margin-bottom: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .controls label { display: flex; align-items: center; gap: 3px; font-size: 14px; }
+    .controls input { padding: 5px; border: 1px solid #ccc; border-radius: 3px; font-size: 14px; }
+    .controls button { padding: 6px 12px; font-size: 14px; background: #4CAF50; color: white; border: none; border-radius: 3px; cursor: pointer; }
+    .controls button:hover { background: #45a049; }
+    .chart-container { width: 85%; margin: 0 auto; background: white; padding: 10px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>Temperature History</h1>
+    <div class="nav">
+      <a href="/">Real-time</a>
+      <a href="/history.html" class="active">History</a>
+      <a href="#" onclick="logout()">Logout</a>
+    </div>
+  </div>
+  <div class="controls">
+    <label>Start: <input type="datetime-local" id="startTime"></label>
+    <label>End: <input type="datetime-local" id="endTime"></label>
+    <button onclick="loadData()">Query</button>
+    <span id="info"></span>
+  </div>
+  <div class="chart-container">
+    <canvas id="tempChart"></canvas>
+  </div>
+  <script>
+    const token = localStorage.getItem('token');
+    if (!token) {
+      window.location.href = '/login.html';
+    }
+
+    function logout() {
+      localStorage.removeItem('token');
+      window.location.href = '/login.html';
+    }
+
+    const ctx = document.getElementById('tempChart').getContext('2d');
+    let chart;
+
+    const now = new Date();
+    const oneHourAgo = new Date(now - 3600000);
+    document.getElementById('startTime').value = oneHourAgo.toISOString().slice(0, 16);
+    document.getElementById('endTime').value = now.toISOString().slice(0, 16);
+
+    function createChart(labels, data) {
+      if (chart) chart.destroy();
+      chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: 'Temperature (°C)',
+            data: data,
+            borderColor: '#2196F3',
+            backgroundColor: 'rgba(33, 150, 243, 0.1)',
+            borderWidth: 2,
+            tension: 0.4,
+            fill: true,
+            pointRadius: data.length > 100 ? 0 : 3
+          }]
+        },
+        options: {
+          responsive: true,
+          scales: {
+            y: { title: { display: true, text: 'Temperature (°C)' } },
+            x: { ticks: { maxRotation: 45, autoSkip: true, maxTicksLimit: 10 }, title: { display: true, text: 'Time' } }
+          }
+        }
+      });
+    }
+
+    async function loadData() {
+      const start = document.getElementById('startTime').value;
+      const end = document.getElementById('endTime').value;
+      if (!start || !end) return alert('Please select start and end time');
+      
+      const url = `/api/temps?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`;
+      const res = await fetch(url, { headers: { 'Authorization': 'Bearer ' + token } });
+      const data = await res.json();
+      
+      document.getElementById('info').textContent = `Total: ${data.length} records`;
+      
+      const labels = data.map(d => new Date(d.timestamp).toLocaleTimeString());
+      const temps = data.map(d => d.temp);
+      createChart(labels, temps);
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
